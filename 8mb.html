@@ -23,8 +23,8 @@ section{margin:20px 0 10px;font-weight:600}
 #tools{justify-content:center;margin:12px 0}
 #tools button{flex:1}
 button[aria-expanded=true],button[aria-pressed=true],.action{background:#076cea;color:white;border-color:#ffffff65;box-shadow:inset 0 1px 2px #ffffff59,0 4px 10px #004ad21f}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-nav button{padding:12px 0;font-size:clamp(12px,3vw,14px)}
+nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+nav button{padding:12px 0;font-size:clamp(10px,3.2vw,14px);white-space:nowrap}
 .exact{width:86px;min-width:0;padding:9px 6px;text-align:center;font-variant-numeric:tabular-nums;cursor:text}
 #sizes{margin:12px 0}
 #mb{flex:1;min-width:0;margin:0}
@@ -71,7 +71,7 @@ canvas{display:block;width:100%}
 <section><button id="clear">Reset</button><span id="dims"></span><button id="done">Done</button></section>
 <small>Drag a corner to crop. Drag inside to move.</small></div>
 <section><span>Target size</span><label>Output <select id="format"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label></section>
-<nav></nav><div class="row" id="sizes"><input type="range" id="mb" min="0.1" max="500" step="any" value="8" aria-label="Target size in MB"><label><input class="exact" type="number" min="0.1" step="any" inputmode="decimal" value="8" aria-label="Exact target size in MB" id="custom" required> MB</label></div><section><label><input type="checkbox" id="mute"> Remove audio</label></section>
+<nav></nav><div class="row" id="sizes"><input type="range" id="mb" min="0.1" max="500" step="any" value="10" aria-label="Target size in MB"><label><input class="exact" type="number" min="0.1" step="any" inputmode="decimal" value="10" aria-label="Exact target size in MB" id="custom" required> MB</label></div><section><label><input type="checkbox" id="mute"> Remove audio</label></section>
 <button class="action" id="go">Compress video</button>
 <progress hidden max="1"></progress><output aria-live="polite"></output>
 <a hidden class="action" id="result"></a>
@@ -82,7 +82,7 @@ const html='<!doctype html>'+document.documentElement.outerHTML
 const $=q=>document.querySelector(q),url=b=>URL.createObjectURL(b)
 $('#save').href=url(new Blob([html],{type:'text/html'}))
 const file=$('#file'),drop=$('#drop'),v=$('video'),go=$('#go'),bar=$('progress'),msg=$('output'),out=$('#result'),custom=$('#custom'),mute=$('#mute')
-let source,target=8,busy=false,cancel,ctx,dest
+let source,target=10,busy=false,cancel,ctx,dest
 const crop=$('#crop'),editor=$('#editor'),box=$('#box'),stage=$('#stage'),preview=$('canvas'),seek=$('#seek'),format=$('#format')
 const start=$('#start'),end=$('#end'),trim=$('#trim'),panel=$('#trimmer'),play=$('#play')
 let first=0,last=0,previewFrame=0
@@ -222,12 +222,11 @@ function reset(){
  if(out.href)URL.revokeObjectURL(out.href)
  out.removeAttribute('href');out.hidden=true;msg.textContent=''
 }
-for(const n of [6,8,10,25,50,100,500,'Custom']){
+for(const n of [6,10,25,50,100]){
  const b=document.createElement('button')
- b.textContent=n==='Custom'?n:n+' MB'
+ b.textContent=n+' MB'
  b.setAttribute('aria-pressed',n===target)
  b.onclick=()=>{
- if(n==='Custom'){custom.focus();custom.select();return}
  custom.value=n;syncSize()
  }
  $('nav').append(b)
@@ -240,8 +239,7 @@ function syncSize(){
  mb.max=Math.max(500,+mb.max||0,target)
  mb.value=target
  mb.setAttribute('aria-valuetext',target+' MB')
- const preset=[6,8,10,25,50,100,500].includes(target)
- for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',preset?b.textContent===target+' MB':b.textContent==='Custom')
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.textContent===target+' MB')
 }
 custom.oninput=syncSize
 mb.oninput=()=>{custom.value=+Number(mb.value).toFixed(1);syncSize()}
