@@ -10,7 +10,7 @@ main{width:min(100%,556px);min-width:0;padding:clamp(18px,5vw,32px);border-radiu
 header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 header{font-weight:750;letter-spacing:-.6px;font-size:20px}
 i{font:14px system-ui;background:linear-gradient(#57a6ff,#0465eb);color:white;border-radius:10px;padding:7px 9px;margin-right:9px}
-button,a,select,#custom{cursor:pointer;color:inherit;font-family:inherit;font-size:14px;font-weight:550;text-decoration:none;background:#ffffff70;border:1px solid #ffffffc9;box-shadow:0 2px 5px #2842830a;border-radius:15px;padding:11px 14px}
+button,a,select,.exact{cursor:pointer;color:inherit;font-family:inherit;font-size:14px;font-weight:550;text-decoration:none;background:#ffffff70;border:1px solid #ffffffc9;box-shadow:0 2px 5px #2842830a;border-radius:15px;padding:11px 14px}
 button:hover,a:hover{background:#ffffffb8}
 header a{font-size:12px;border-radius:30px;padding:8px 14px}
 #drop{width:100%;margin:24px 0 0;min-height:192px;border-radius:24px;font-size:21px;letter-spacing:-.55px;overflow-wrap:anywhere;background:linear-gradient(150deg,#ffffffa8,#ffffff47);border:1px dashed #6894d386}
@@ -25,7 +25,13 @@ section{margin:20px 0 10px;font-weight:600}
 button[aria-expanded=true],button[aria-pressed=true],.action{background:#076cea;color:white;border-color:#ffffff65;box-shadow:inset 0 1px 2px #ffffff59,0 4px 10px #004ad21f}
 nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 nav button{padding:12px 0;font-size:clamp(12px,3vw,14px)}
-#custom{width:100%;margin-top:10px}
+.exact{width:86px;min-width:0;padding:9px 6px;text-align:center;font-variant-numeric:tabular-nums;cursor:text}
+#sizes{margin:12px 0}
+#mb{flex:1;min-width:0;margin:0}
+#trimmer label{display:grid;gap:4px;min-width:0}
+#trimmer .exact{width:min(25vw,102px)}
+#length{text-align:center}
+.exact:invalid{outline:2px solid #b43647}
 select{padding:8px}
 input,progress{accent-color:#076cea;vertical-align:middle}
 .action{display:block;width:100%;padding:15px;border-radius:25px;text-align:center;font-size:16px;margin-top:18px;background:linear-gradient(#268aff,#0565e6)}
@@ -58,15 +64,14 @@ canvas{display:block;width:100%}
 <video playsinline hidden></video>
 <div id="title">Choose a video</div><small id="info">or drop one here</small></button>
 <section hidden id="tools"><button id="trim" aria-expanded="false">Trim</button><button id="crop" disabled aria-expanded="false">Crop</button></section>
-<div hidden id="trimmer"><div class="row"><span id="from"></span><strong id="length"></strong><span id="to"></span></div><div id="track"><div id="range"></div><input id="start" type="range" aria-label="Start time" step="any"><input id="end" type="range" aria-label="End time" step="any"></div><div class="row"><button id="full">Reset</button><button id="play">Preview</button><button id="apply">Done</button></div></div>
+<div hidden id="trimmer"><div class="row"><label>Start (s)<input class="exact" type="number" inputmode="decimal" min="0" step="any" id="from"></label><strong id="length"></strong><label>End (s)<input class="exact" type="number" inputmode="decimal" min="0" step="any" id="to"></label></div><div id="track"><div id="range"></div><input id="start" type="range" aria-label="Start time" step="any"><input id="end" type="range" aria-label="End time" step="any"></div><div class="row"><button id="full">Reset</button><button id="play">Preview</button><button id="apply">Done</button></div></div>
 <div id="editor" hidden>
 <div id="stage"><canvas></canvas><div id="box"><b data-edge="nw"></b><b data-edge="ne"></b><b data-edge="sw"></b><b data-edge="se"></b></div></div>
 <input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Preview frame">
 <section><button id="clear">Reset</button><span id="dims"></span><button id="done">Done</button></section>
 <small>Drag a corner to crop. Drag inside to move.</small></div>
 <section><span>Target size</span><label>Output <select id="format"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label></section>
-<nav></nav><section><label><input type="checkbox" id="mute"> Remove audio</label></section>
-<input hidden type="number" min="0.1" step="any" placeholder="Maximum size in MB" aria-label="Custom size in MB" id="custom">
+<nav></nav><div class="row" id="sizes"><input type="range" id="mb" min="0.1" max="500" step="any" value="8" aria-label="Target size in MB"><label><input class="exact" type="number" min="0.1" step="any" inputmode="decimal" value="8" aria-label="Exact target size in MB" id="custom" required> MB</label></div><section><label><input type="checkbox" id="mute"> Remove audio</label></section>
 <button class="action" id="go">Compress video</button>
 <progress hidden max="1"></progress><output aria-live="polite"></output>
 <a hidden class="action" id="result"></a>
@@ -101,12 +106,13 @@ function bounds(a,b,total,side){
  else b=Math.min(total,Math.max(b,a+gap))
  return [a,b]
 }
-function updateTrim(side){
+function updateTrim(side,editing){
  stopPreview();reset()
  ;[first,last]=bounds(+start.value,+end.value,v.duration,side)
  if(!side){first=0;last=v.duration}
  start.value=first;end.value=last
- $('#from').textContent=clock(first);$('#to').textContent=clock(last)
+ if(editing!==$('#from'))$('#from').value=+first.toFixed(6)
+ if(editing!==$('#to'))$('#to').value=+last.toFixed(6)
  $('#length').textContent=clock(duration())+' kept'
  start.setAttribute('aria-valuetext',clock(first));end.setAttribute('aria-valuetext',clock(last))
  const offset=t=>'calc('+(100*t/v.duration)+'% - '+(48*t/v.duration)+'px)'
@@ -115,7 +121,21 @@ function updateTrim(side){
  seek.min=first;seek.max=Math.max(first,last-.03)
  if(side)v.currentTime=side==='end'?Math.max(first,last-.03):first
 }
+for(const [field,handle] of [[$('#from'),start],[$('#to'),end]]){
+ field.oninput=()=>{
+ const t=field.valueAsNumber
+ if(!Number.isFinite(t)||t<0||t>v.duration)return
+ if(handle===start?t>last-.1+1e-9:t<first+.1-1e-9)return
+ handle.value=t
+ updateTrim(handle.id,field)
+ }
+ field.onblur=()=>{
+ field.value=+(handle===start?first:last).toFixed(6)
+ }
+ field.onkeydown=e=>{if(e.key==='Enter')field.blur()}
+}
 function full(){
+ $('#from').max=$('#to').max=v.duration
  start.max=end.max=v.duration;start.value=0;end.value=v.duration
  updateTrim()
 }
@@ -207,13 +227,32 @@ for(const n of [6,8,10,25,50,100,500,'Custom']){
  b.textContent=n==='Custom'?n:n+' MB'
  b.setAttribute('aria-pressed',n===target)
  b.onclick=()=>{
- reset();target=n;custom.hidden=n!=='Custom'
- if(!custom.hidden)custom.focus()
- for(const x of document.querySelectorAll('nav button'))x.setAttribute('aria-pressed',x===b)
+ if(n==='Custom'){custom.focus();custom.select();return}
+ custom.value=n;syncSize()
  }
  $('nav').append(b)
 }
-custom.oninput=mute.onchange=()=>{if(!panel.hidden)stopPreview();reset()}
+const mb=$('#mb')
+function syncSize(){
+ reset()
+ target=custom.valueAsNumber
+ if(!(target>=.1))return
+ mb.max=Math.max(500,+mb.max||0,target)
+ mb.value=target
+ mb.setAttribute('aria-valuetext',target+' MB')
+ const preset=[6,8,10,25,50,100,500].includes(target)
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',preset?b.textContent===target+' MB':b.textContent==='Custom')
+}
+custom.oninput=syncSize
+mb.oninput=()=>{custom.value=+Number(mb.value).toFixed(1);syncSize()}
+mb.onkeydown=e=>{
+ if(!['ArrowRight','ArrowUp','ArrowLeft','ArrowDown'].includes(e.key))return
+ e.preventDefault()
+ custom.value=Math.max(.1,+(+mb.value+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)*(e.shiftKey?1:.1)).toFixed(2))
+ syncSize()
+}
+syncSize()
+mute.onchange=()=>{if(!panel.hidden)stopPreview();reset()}
 drop.onclick=()=>file.click()
 file.onchange=()=>{select(file.files[0]);file.value=''}
 document.ondragover=e=>{e.preventDefault();drop.className='over'}
@@ -284,7 +323,7 @@ go.onclick=async()=>{
  if(busy)return cancel?.()
  if(!source)return file.click()
  reset()
- const limit=Math.floor((custom.hidden?target:custom.valueAsNumber)*1e6)
+ const limit=Math.floor(custom.valueAsNumber*1e6)
  if(!(limit>=100000)){msg.textContent='Enter a size of at least 0.1 MB.';return}
  const lock=value=>{
  busy=value;bar.hidden=!value
