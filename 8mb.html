@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clipfit • Video compressor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101118;color:#fafaff;font:15px system-ui,sans-serif}main{width:min(590px,94%);margin:30px auto;padding:10px}header,section{display:flex;align-items:center;justify-content:space-between}header{font-size:23px;font-weight:800;letter-spacing:-1px}i{display:inline-block;padding:5px 10px;background:#a89aff;color:#18162b;border-radius:10px;font-size:18px;margin-right:8px}button,a,input{font:inherit;color:inherit;border-radius:11px;padding:12px;background:#20212e;border:1px solid #383948;cursor:pointer;font-weight:600;text-decoration:none}button:hover,a:hover{border-color:#ab9aff}header a{font-size:13px;letter-spacing:0;padding:8px 13px}h1{font-size:clamp(29px,6vw,41px);letter-spacing:-1.8px;margin:35px 0 5px}p,small,footer{color:#b2b3c7}p{margin:0 0 24px}#drop{width:100%;height:204px;border:2px dashed #686099;background:radial-gradient(ellipse at top,#2b2847,#191a28);border-radius:19px;font-size:18px;overflow-wrap:anywhere}#drop:hover,#drop.over{border-color:#c1b4ff}svg,video,small{display:block;margin:0 auto 12px}small{margin:6px auto 0;font-size:13px;font-weight:400}video{height:100px;max-width:100%;border-radius:9px}section{margin:24px 0 12px;font-weight:650}label{font-size:13px;color:#c3c3d4}input,progress{accent-color:#a391ff}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}nav button{padding:12px 1px;font-size:14px}button[aria-pressed=true]{border-color:#ae9aff;background:#332c55;color:#d3caff}#custom{width:100%;margin-top:10px}.action{display:block;text-align:center;width:100%;padding:15px;background:#b5a4ff;color:#171329;border:none;margin-top:20px;font-size:16px;font-weight:750}.action:hover{background:#cbbfff}footer,output{text-align:center;display:block;font-size:13px;margin:15px 0}output{color:#ddd6ff}progress{width:100%}[hidden]{display:none!important}button:disabled{cursor:default;opacity:.7}
+</style>
+<main>
+<header><span><i>▶</i>Clipfit</span><a id="save" download="8mb.html">↓ Save app</a></header>
+<h1>Compress your video</h1>
+<p>Make your clip small enough to share on Discord.</p>
+<input type="file" accept="video/*,.mkv,.mov" hidden id="file">
+<button id="drop">
+<svg width="54" height="54" viewBox="0 0 54 54" fill="none" stroke="#b7a7ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="50" height="50" rx="16" fill="#393359" stroke="none"/><path d="M27 33V15m-8 8 8-8 8 8M15 32v6h24v-6"/></svg>
+<video playsinline hidden></video>
+<div id="title">Drop a video here</div><small id="info">or click to browse your files</small></button>
+<section>Target size<label><input type="checkbox" id="mute"> Remove audio</label></section>
+<nav></nav><input hidden type="number" min="0.1" step="any" placeholder="Maximum size in MB" aria-label="Custom size in MB" id="custom">
+<button class="action" id="go">Compress video ↓</button>
+<progress hidden max="1"></progress><output aria-live="polite"></output>
+<a hidden class="action" id="result"></a>
+<footer>Processed on your device · No server uploads</footer>
+</main>
+<script>
+const html='<!doctype html>'+document.documentElement.outerHTML
+const $=q=>document.querySelector(q),url=b=>URL.createObjectURL(b)
+$('#save').href=url(new Blob([html],{type:'text/html'}))
+const file=$('#file'),drop=$('#drop'),v=$('video'),go=$('#go'),bar=$('progress'),msg=$('output'),out=$('#result'),custom=$('#custom'),mute=$('#mute')
+let source,target=8,busy=false,cancel,ctx,dest
+function reset(){
+ if(out.href)URL.revokeObjectURL(out.href)
+ out.removeAttribute('href');out.hidden=true;msg.textContent=''
+}
+for(const n of [6,8,10,25,50,100,500,'Custom']){
+ const b=document.createElement('button')
+ b.textContent=n==='Custom'?n:n+' MB'
+ b.setAttribute('aria-pressed',n===target)
+ b.onclick=()=>{
+ reset();target=n;custom.hidden=n!=='Custom'
+ if(!custom.hidden)custom.focus()
+ for(const x of document.querySelectorAll('nav button'))x.setAttribute('aria-pressed',x===b)
+ }
+ $('nav').append(b)
+}
+custom.oninput=mute.onchange=reset
+drop.onclick=()=>file.click()
+file.onchange=()=>{select(file.files[0]);file.value=''}
+document.ondragover=e=>{e.preventDefault();drop.className='over'}
+document.ondragleave=()=>drop.className=''
+document.ondrop=e=>{e.preventDefault();drop.className='';select(e.dataTransfer.files[0])}
+const size=b=>(b.size/1e6).toFixed(2)+' MB'
+function select(f){
+ if(!f||busy)return
+ reset();source=null
+ if(v.src)URL.revokeObjectURL(v.src)
+ $('#title').textContent='Reading clip…';$('#info').textContent=''
+ v.onerror=()=>{v.hidden=true;cancel?.();$('#title').textContent='Choose another video';msg.textContent='Cannot decode this file. Try an MP4 or WebM.'}
+ v.onloadeddata=()=>{
+ if(!v.videoWidth||!Number.isFinite(v.duration)||!v.duration)return v.onerror()
+ source=f;v.hidden=false;$('svg').style.display='none'
+ $('#title').textContent=f.name.length>32?f.name.slice(0,25)+'…'+f.name.slice(-6):f.name
+ $('#info').textContent=size(f)+' · '+Math.ceil(v.duration)+' sec · Click to replace'
+ }
+ v.src=url(f);v.load()
+}
+async function encode(rate,audio,type){
+ const c=document.createElement('canvas'),g=c.getContext('2d')
+ const w=v.videoWidth,h=v.videoHeight,s=Math.min(1,1920/Math.max(w,h),Math.sqrt(rate/(3*w*h)))
+ c.width=Math.max(2,2*Math.floor(w*s/2));c.height=Math.max(2,2*Math.floor(h*s/2))
+ if(v.currentTime!==0)await new Promise(resolve=>{v.onseeked=resolve;v.currentTime=0})
+ g.drawImage(v,0,0,c.width,c.height)
+ const stream=c.captureStream(30)
+ if(audio)stream.addTrack(dest.stream.getAudioTracks()[0])
+ const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:rate,audioBitsPerSecond:audio||64000})
+ const parts=[]
+ let frame
+ try{
+ return await new Promise((resolve,reject)=>{
+ cancel=()=>reject(Error('Cancelled.'))
+ rec.ondataavailable=e=>parts.push(e.data)
+ rec.onerror=()=>reject(Error('Encoding failed. Try Chrome or Edge.'))
+ v.onended=()=>{if(rec.state==='recording')rec.stop()}
+ rec.onstop=()=>resolve(new Blob(parts,{type:type.split(';')[0]}))
+ function draw(){
+ g.drawImage(v,0,0,c.width,c.height);bar.value=v.currentTime/v.duration
+ frame=requestAnimationFrame(draw)
+ }
+ rec.start();draw();v.play().catch(reject)
+ })
+ }finally{
+ cancelAnimationFrame(frame);v.pause();v.onended=null
+ if(rec.state!=='inactive')rec.stop()
+ stream.getVideoTracks().forEach(t=>t.stop())
+ }
+}
+go.onclick=async()=>{
+ if(busy)return cancel?.()
+ if(!source)return file.click()
+ reset()
+ const limit=Math.floor((custom.hidden?target:custom.valueAsNumber)*1e6)
+ if(!(limit>=100000)){msg.textContent='Enter a size of at least 0.1 MB.';return}
+ const lock=value=>{
+ busy=value;bar.hidden=!value
+ for(const el of document.querySelectorAll('nav button,#drop,input'))el.disabled=value
+ go.textContent=value?'Cancel':'Compress video ↓'
+ }
+ try{
+ let blob=source,name=source.name
+ if(source.size>limit||mute.checked){
+ lock(true)
+ const type=['video/mp4;codecs=avc1.42E028,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))
+ if(!type)throw Error('Use a recent version of Chrome or Edge.')
+ if(!ctx){
+ ctx=new AudioContext();dest=ctx.createMediaStreamDestination()
+ ctx.createMediaElementSource(v).connect(dest)
+ }
+ await ctx.resume()
+ const budget=Math.min(limit,source.size)*7.2/v.duration
+ const audio=mute.checked?0:Math.min(128000,Math.max(24000,Math.floor(budget*.14)))
+ let rate=Math.min(9000000,Math.floor(budget-audio))
+ for(let i=0;i<3;i++){
+ if(rate<30000&&source.size>limit)break
+ rate=Math.max(rate,30000)
+ msg.textContent=(i?'Retrying at a lower bitrate. ':'Compressing… ')+'Keep this tab visible.'
+ blob=await encode(rate,audio,type)
+ if(!blob.size)throw Error('No video recorded. Try another browser.')
+ if(blob.size<=limit)break
+ rate=Math.floor(rate*limit/blob.size*.82)
+ }
+ if(blob===source||blob.size>limit)throw Error('Couldn’t fit this clip. Increase the size or use a shorter video.')
+ name=name.replace(/\.[^.]+$/,'')+'-clipfit.'+type.split('/')[1].split(';')[0]
+ }
+ msg.textContent=blob===source?'Already under the limit. Original quality preserved.':'Ready to share · '+size(source)+' → '+size(blob)
+ out.download=name;out.href=url(blob);out.textContent='Download video · '+size(blob);out.hidden=false
+ }catch(e){msg.textContent=e.message}
+ finally{lock(false);cancel=null}
+}
+</script></html>
