@@ -1,11 +1,23 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clipfit • Video compressor</title>
+<title>8mb.html • Video compressor</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101118;color:#fafaff;font:15px system-ui,sans-serif}main{width:min(590px,94%);margin:30px auto;padding:10px}header,section{display:flex;align-items:center;justify-content:space-between}header{font-size:23px;font-weight:800;letter-spacing:-1px}i{display:inline-block;padding:5px 10px;background:#a89aff;color:#18162b;border-radius:10px;font-size:18px;margin-right:8px}button,a,input{font:inherit;color:inherit;border-radius:11px;padding:12px;background:#20212e;border:1px solid #383948;cursor:pointer;font-weight:600;text-decoration:none}button:hover,a:hover{border-color:#ab9aff}header a{font-size:13px;letter-spacing:0;padding:8px 13px}h1{font-size:clamp(29px,6vw,41px);letter-spacing:-1.8px;margin:35px 0 5px}p,small,footer{color:#b2b3c7}p{margin:0 0 24px}#drop{width:100%;height:204px;border:2px dashed #686099;background:radial-gradient(ellipse at top,#2b2847,#191a28);border-radius:19px;font-size:18px;overflow-wrap:anywhere}#drop:hover,#drop.over{border-color:#c1b4ff}svg,video,small{display:block;margin:0 auto 12px}small{margin:6px auto 0;font-size:13px;font-weight:400}video{height:100px;max-width:100%;border-radius:9px}section{margin:24px 0 12px;font-weight:650}label{font-size:13px;color:#c3c3d4}input,progress{accent-color:#a391ff}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}nav button{padding:12px 1px;font-size:14px}button[aria-pressed=true]{border-color:#ae9aff;background:#332c55;color:#d3caff}#custom{width:100%;margin-top:10px}.action{display:block;text-align:center;width:100%;padding:15px;background:#b5a4ff;color:#171329;border:none;margin-top:20px;font-size:16px;font-weight:750}.action:hover{background:#cbbfff}footer,output{text-align:center;display:block;font-size:13px;margin:15px 0}output{color:#ddd6ff}progress{width:100%}[hidden]{display:none!important}button:disabled{cursor:default;opacity:.7}
+
+select{color:inherit;background:#242435;padding:10px;border:1px solid #56536d;border-radius:9px;font:inherit}
+#editor{padding:12px;background:#1b1c28;border-radius:14px;margin-top:12px}
+#stage{position:relative;margin:auto;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block;width:100%}
+#box{position:absolute;box-shadow:0 0 0 600px #0009,inset 0 0 0 2px white;cursor:move;background:linear-gradient(90deg,transparent calc(100% - 1px),#fff6 0),linear-gradient(transparent calc(100% - 1px),#fff6 0);background-size:33.333% 33.333%}
+#box b{position:absolute;width:30px;height:30px;border:solid white;border-width:5px 0 0 5px;cursor:nwse-resize}
+[data-edge=ne]{right:0;transform:rotate(90deg);cursor:nesw-resize!important}
+[data-edge=se]{right:0;bottom:0;transform:rotate(180deg)}
+[data-edge=sw]{bottom:0;transform:rotate(270deg);cursor:nesw-resize!important}
+#seek{width:100%;padding:0;margin:14px 0}
+#editor section{margin:0;font-size:13px}
 </style>
 <main>
-<header><span><i>▶</i>Clipfit</span><a id="save" download="8mb.html">↓ Save app</a></header>
+<header><span><i>▶</i>8mb.html</span><a id="save" download="8mb.html">↓ Save app</a></header>
 <h1>Compress your video</h1>
 <p>Make your clip small enough to share on Discord.</p>
 <input type="file" accept="video/*,.mkv,.mov" hidden id="file">
@@ -13,6 +25,13 @@
 <svg width="54" height="54" viewBox="0 0 54 54" fill="none" stroke="#b7a7ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="50" height="50" rx="16" fill="#393359" stroke="none"/><path d="M27 33V15m-8 8 8-8 8 8M15 32v6h24v-6"/></svg>
 <video playsinline hidden></video>
 <div id="title">Drop a video here</div><small id="info">or click to browse your files</small></button>
+<section><button id="crop" disabled aria-expanded="false">Crop</button>
+<label>Output <select id="format"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label></section>
+<div id="editor" hidden>
+<div id="stage"><canvas></canvas><div id="box"><b data-edge="nw"></b><b data-edge="ne"></b><b data-edge="sw"></b><b data-edge="se"></b></div></div>
+<input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Preview frame">
+<section><button id="clear">Reset</button><span id="dims"></span><button id="done">Done</button></section>
+<small>Drag a corner to crop. Drag inside to move.</small></div>
 <section>Target size<label><input type="checkbox" id="mute"> Remove audio</label></section>
 <nav></nav><input hidden type="number" min="0.1" step="any" placeholder="Maximum size in MB" aria-label="Custom size in MB" id="custom">
 <button class="action" id="go">Compress video ↓</button>
@@ -26,6 +45,61 @@ const $=q=>document.querySelector(q),url=b=>URL.createObjectURL(b)
 $('#save').href=url(new Blob([html],{type:'text/html'}))
 const file=$('#file'),drop=$('#drop'),v=$('video'),go=$('#go'),bar=$('progress'),msg=$('output'),out=$('#result'),custom=$('#custom'),mute=$('#mute')
 let source,target=8,busy=false,cancel,ctx,dest
+const crop=$('#crop'),editor=$('#editor'),box=$('#box'),stage=$('#stage'),preview=$('canvas'),seek=$('#seek'),format=$('#format')
+let rect=[0,0,1,1],drag
+function pixels(){
+ const [x,y,r,b]=rect
+ return [Math.round(x*v.videoWidth),Math.round(y*v.videoHeight),Math.round(r*v.videoWidth)-Math.round(x*v.videoWidth),Math.round(b*v.videoHeight)-Math.round(y*v.videoHeight)]
+}
+function paint(){
+ const [x,y,r,b]=rect
+ Object.assign(box.style,{left:x*100+'%',top:y*100+'%',width:(r-x)*100+'%',height:(b-y)*100+'%'})
+ $('#dims').textContent=pixels().slice(2).join(' × ')
+ crop.textContent=changed()?'Edit crop':'Crop'
+}
+function changed(){return rect.some((n,i)=>n!==Number(i>=2))}
+function toggle(open){
+ editor.hidden=!open
+ crop.setAttribute('aria-expanded',open)
+ if(open){
+ const ratio=v.videoWidth/v.videoHeight
+ stage.style.width='min(100%, '+360*ratio+'px)'
+ preview.width=960;preview.height=Math.round(960/ratio)
+ seek.max=Math.max(0,v.duration-.04);seek.value=Math.min(v.currentTime,+seek.max)
+ showFrame();paint()
+ }
+}
+function showFrame(){if(!editor.hidden&&v.readyState>=2)preview.getContext('2d').drawImage(v,0,0,preview.width,preview.height)}
+v.addEventListener('seeked',showFrame)
+seek.oninput=()=>v.currentTime=+seek.value
+crop.onclick=()=>toggle(editor.hidden)
+$('#done').onclick=()=>toggle(false)
+$('#clear').onclick=()=>{rect=[0,0,1,1];paint();reset()}
+box.onpointerdown=e=>{
+ if(drag||busy)return
+ box.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,edge:e.target.dataset.edge,x:e.clientX,y:e.clientY,start:rect}
+}
+box.onlostpointercapture=()=>drag=null
+function resize([x,y,r,b],edge,dx,dy,mw,mh){
+ const clamp=(n,a,z)=>Math.max(a,Math.min(z,n))
+ if(!edge){
+ dx=clamp(dx,-x,1-r);dy=clamp(dy,-y,1-b)
+ return [x+dx,y+dy,r+dx,b+dy]
+ }
+ if(edge.includes('w'))x=clamp(x+dx,0,r-mw)
+ else r=clamp(r+dx,x+mw,1)
+ if(edge.includes('n'))y=clamp(y+dy,0,b-mh)
+ else b=clamp(b+dy,y+mh,1)
+ return [x,y,r,b]
+}
+box.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ const {width:w,height:h}=stage.getBoundingClientRect()
+ rect=resize(drag.start,drag.edge,(e.clientX-drag.x)/w,(e.clientY-drag.y)/h,Math.min(.5,64/w),Math.min(.5,64/h))
+ reset();paint()
+}
+format.onchange=reset
 function reset(){
  if(out.href)URL.revokeObjectURL(out.href)
  out.removeAttribute('href');out.hidden=true;msg.textContent=''
@@ -50,13 +124,13 @@ document.ondrop=e=>{e.preventDefault();drop.className='';select(e.dataTransfer.f
 const size=b=>(b.size/1e6).toFixed(2)+' MB'
 function select(f){
  if(!f||busy)return
- reset();source=null
+ reset();source=null;toggle(false);crop.disabled=true;rect=[0,0,1,1]
  if(v.src)URL.revokeObjectURL(v.src)
  $('#title').textContent='Reading clip…';$('#info').textContent=''
  v.onerror=()=>{v.hidden=true;cancel?.();$('#title').textContent='Choose another video';msg.textContent='Cannot decode this file. Try an MP4 or WebM.'}
  v.onloadeddata=()=>{
  if(!v.videoWidth||!Number.isFinite(v.duration)||!v.duration)return v.onerror()
- source=f;v.hidden=false;$('svg').style.display='none'
+ source=f;crop.disabled=false;paint();v.hidden=false;$('svg').style.display='none'
  $('#title').textContent=f.name.length>32?f.name.slice(0,25)+'…'+f.name.slice(-6):f.name
  $('#info').textContent=size(f)+' · '+Math.ceil(v.duration)+' sec · Click to replace'
  }
@@ -64,10 +138,10 @@ function select(f){
 }
 async function encode(rate,audio,type){
  const c=document.createElement('canvas'),g=c.getContext('2d')
- const w=v.videoWidth,h=v.videoHeight,s=Math.min(1,1920/Math.max(w,h),Math.sqrt(rate/(3*w*h)))
+ const [left,top,w,h]=pixels(),s=Math.min(1,1920/Math.max(w,h),Math.sqrt(rate/(3*w*h)))
  c.width=Math.max(2,2*Math.floor(w*s/2));c.height=Math.max(2,2*Math.floor(h*s/2))
- if(v.currentTime!==0)await new Promise(resolve=>{v.onseeked=resolve;v.currentTime=0})
- g.drawImage(v,0,0,c.width,c.height)
+ if(v.currentTime!==0||v.seeking)await new Promise(resolve=>{v.onseeked=resolve;v.currentTime=0})
+ g.drawImage(v,left,top,w,h,0,0,c.width,c.height)
  const stream=c.captureStream(30)
  if(audio)stream.addTrack(dest.stream.getAudioTracks()[0])
  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:rate,audioBitsPerSecond:audio||64000})
@@ -79,9 +153,14 @@ async function encode(rate,audio,type){
  rec.ondataavailable=e=>parts.push(e.data)
  rec.onerror=()=>reject(Error('Encoding failed. Try Chrome or Edge.'))
  v.onended=()=>{if(rec.state==='recording')rec.stop()}
- rec.onstop=()=>resolve(new Blob(parts,{type:type.split(';')[0]}))
+ rec.onstop=()=>{
+ const mime=type.split(';')[0]
+ const actual=(parts.find(p=>p.type)?.type||rec.mimeType).split(';')[0].toLowerCase()
+ if(actual!==mime)return reject(Error('Browser returned a different format. Try another browser.'))
+ resolve(new Blob(parts,{type:mime}))
+ }
  function draw(){
- g.drawImage(v,0,0,c.width,c.height);bar.value=v.currentTime/v.duration
+ g.drawImage(v,left,top,w,h,0,0,c.width,c.height);bar.value=v.currentTime/v.duration
  frame=requestAnimationFrame(draw)
  }
  rec.start();draw();v.play().catch(reject)
@@ -92,6 +171,12 @@ async function encode(rate,audio,type){
  stream.getVideoTracks().forEach(t=>t.stop())
  }
 }
+function chooseType(ext,supported,silent){
+ const types=ext==='mp4'
+ ?[silent?'video/mp4;codecs=avc1.42E028':'video/mp4;codecs=avc1.42E028,mp4a.40.2','video/mp4']
+ :[silent?'video/webm;codecs=vp8':'video/webm;codecs=vp8,opus','video/webm']
+ return supported&&types.find(supported)
+}
 go.onclick=async()=>{
  if(busy)return cancel?.()
  if(!source)return file.click()
@@ -100,25 +185,28 @@ go.onclick=async()=>{
  if(!(limit>=100000)){msg.textContent='Enter a size of at least 0.1 MB.';return}
  const lock=value=>{
  busy=value;bar.hidden=!value
- for(const el of document.querySelectorAll('nav button,#drop,input'))el.disabled=value
+ for(const el of document.querySelectorAll('nav button,#drop,input,#crop,#format'))el.disabled=value
  go.textContent=value?'Cancel':'Compress video ↓'
  }
  try{
  let blob=source,name=source.name
- if(source.size>limit||mute.checked){
+ toggle(false)
+ const ext=format.value
+ const same=(source.type==='video/'+ext||(!source.type&&name.toLowerCase().endsWith('.'+ext)))
+ if(source.size>limit||mute.checked||changed()||!same){
  lock(true)
- const type=['video/mp4;codecs=avc1.42E028,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))
- if(!type)throw Error('Use a recent version of Chrome or Edge.')
+ const type=chooseType(ext,!!window.MediaRecorder && (t=>MediaRecorder.isTypeSupported(t)),mute.checked)
+ if(!type)throw Error(ext==='mp4'?'This browser cannot record MP4. Try a recent Chrome, Edge or Safari, or select WebM.':'WebM recording is unavailable. Try Chrome or Edge, or select MP4.')
  if(!ctx){
  ctx=new AudioContext();dest=ctx.createMediaStreamDestination()
  ctx.createMediaElementSource(v).connect(dest)
  }
  await ctx.resume()
- const budget=Math.min(limit,source.size)*7.2/v.duration
+ const budget=limit*7.2/v.duration
  const audio=mute.checked?0:Math.min(128000,Math.max(24000,Math.floor(budget*.14)))
  let rate=Math.min(9000000,Math.floor(budget-audio))
  for(let i=0;i<3;i++){
- if(rate<30000&&source.size>limit)break
+ if(rate<30000&&i>0)break
  rate=Math.max(rate,30000)
  msg.textContent=(i?'Retrying at a lower bitrate. ':'Compressing… ')+'Keep this tab visible.'
  blob=await encode(rate,audio,type)
@@ -127,10 +215,10 @@ go.onclick=async()=>{
  rate=Math.floor(rate*limit/blob.size*.82)
  }
  if(blob===source||blob.size>limit)throw Error('Couldn’t fit this clip. Increase the size or use a shorter video.')
- name=name.replace(/\.[^.]+$/,'')+'-clipfit.'+type.split('/')[1].split(';')[0]
+ name=name.replace(/\.[^.]+$/,'')+'-8mb.'+ext
  }
  msg.textContent=blob===source?'Already under the limit. Original quality preserved.':'Ready to share · '+size(source)+' → '+size(blob)
- out.download=name;out.href=url(blob);out.textContent='Download video · '+size(blob);out.hidden=false
+ out.download=name;out.href=url(blob);out.textContent='Download '+ext.toUpperCase()+' · '+size(blob);out.hidden=false
  }catch(e){msg.textContent=e.message}
  finally{lock(false);cancel=null}
 }
